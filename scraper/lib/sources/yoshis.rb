@@ -96,8 +96,7 @@ class Yoshis
       if !date_range_str.include?(' to ')
         date = date_range_str.match(/\d+\.\d+/)[0]
         month, day = date.split('.').map(&:to_i)
-        current_year = Date.today.year
-        return [Date.new(current_year, month, day)]
+        return [resolve_date(month, day)]
       end
 
       # Splitting the string to extract the start and end dates
@@ -109,18 +108,21 @@ class Yoshis
       start_month, start_day = start_str.split('.').map(&:to_i)
       end_month, end_day = end_str.split('.').map(&:to_i)
     
-      # Assuming the year is the current year (you may need to adjust this)
-      current_year = Date.today.year
-    
+      start_date = resolve_date(start_month, start_day)
       # Handling year change if the end month is earlier in the year than the start month
-      end_year = end_month < start_month ? current_year + 1 : current_year
-    
-      # Creating Date objects
-      start_date = Date.new(current_year, start_month, start_day)
+      end_year = end_month < start_month ? start_date.year + 1 : start_date.year
       end_date = Date.new(end_year, end_month, end_day)
-    
+
       # Generating the range of dates
       (start_date..end_date).to_a
-    end    
+    end
+
+    # The calendar only shows month.day and starts at the current month,
+    # so months earlier than the current one belong to next year.
+    def resolve_date(month, day)
+      year = Date.today.year
+      year += 1 if month < Date.today.month
+      Date.new(year, month, day)
+    end
   end
 end

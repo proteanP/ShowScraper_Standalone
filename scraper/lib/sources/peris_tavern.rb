@@ -40,7 +40,7 @@ class PerisTavern
         "https://plugin.vbotickets.com/plugin/loadplugin?siteid=#{site_id}&page=ListEvents&w=1440&h=900",
         "User-Agent" => "Mozilla/5.0"
       ).read
-      session_id = loader[/window\.location\.href = "[^"]*[?&]s=([^"]+)"/, 1]
+      session_id = loader[/window\.location\.href = "[^"]*(?:[?&]|\\u0026)s=([^"\\&]+)"/, 1]
       raise "Peri's Tavern ticket session was not found" unless session_id
 
       "#{PLUGIN_URL}?ViewType=grid&EventType=current&day=&s=#{session_id}"

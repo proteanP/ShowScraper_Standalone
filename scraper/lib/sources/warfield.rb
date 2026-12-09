@@ -33,6 +33,8 @@ class Warfield
 	"#onetrust-policy-text",
 	"#onetrust-group-text",
 	"#onetrust-policy-container",
+	"#ketch-banner",
+	"#ketch-consent-banner",
       ].each do |shit|
         $driver.execute_script <<-JS
           var blockingShit = document.querySelector('#{shit}');

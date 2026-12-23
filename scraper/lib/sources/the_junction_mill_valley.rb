@@ -15,6 +15,13 @@ class TheJunctionMillValley
   def self.run(events_limit: self.events_limit, &foreach_event_blk)
     doc = Nokogiri::HTML(URI.open(MAIN_URL, "User-Agent" => "Mozilla/5.0").read)
 
+    # With only one live event SimpleTix serves that event's page instead of the list.
+    if doc.at_css("#showlist").nil? && doc.at_css("h1.st_event_title")
+      data = parse_single_event_data(doc, &foreach_event_blk)
+      self.only_past_events = data.nil?
+      return [data].compact
+    end
+
     events = doc.css("#showlist .list-box:not(.archieved)").each_with_object([]) do |event, events|
       break events if events.count >= events_limit
 
@@ -38,6 +45,26 @@ class TheJunctionMillValley
       {
         url: event.at_css("a.links")&.[]("href").to_s,
         img: image_url(event.at_css(".event_image")&.[]("style")),
+        date: date,
+        title: title,
+        details: ""
+      }.
+        tap { |data| Utils.print_event_preview(self, data) }.
+        tap { |data| foreach_event_blk&.call(data) }
+    rescue => e
+      ENV["DEBUGGER"] == "true" ? binding.pry : raise
+    end
+
+    def parse_single_event_data(doc, &foreach_event_blk)
+      title = clean_text(doc.at_css("h1.st_event_title")&.text)
+      return unless clean_text(doc.at_css(".st_location")&.text).match?(MILL_VALLEY_PATTERN)
+
+      date = DateTime.strptime(clean_text(doc.at_css(".st_event_enddate_time")&.text), "%B %d, %Y %I:%M %p")
+      return if date < Date.today.to_datetime
+
+      {
+        url: doc.at_css("link[rel=canonical]")&.[]("href").to_s,
+        img: doc.at_css("meta[property='og:image']")&.[]("content").to_s,
         date: date,
         title: title,
         details: ""

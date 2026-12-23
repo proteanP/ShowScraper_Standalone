@@ -1,47 +1,48 @@
-class Midway
-  # Single page!!
-  MAIN_URL = "https://themidwaysf.com/events/"
+require 'open-uri'
+require 'nokogiri'
+require 'json'
 
-  cattr_accessor :events_limit, :load_time
+class Midway
+  # themidwaysf.com is behind a Cloudflare bot challenge, so read the venue's
+  # JamBase page instead: it lists the same shows as schema.org JSON-LD.
+  MAIN_URL = "https://www.jambase.com/venue/the-midway"
+  EVENT_TYPES = %w[Event MusicEvent].freeze
+  TITLE_SUFFIX = / - San Francisco - The Midway - \w{3} \d{1,2}, \d{4}\z/
+
+  cattr_accessor :events_limit
   self.events_limit = 200
-  self.load_time = 3
 
   def self.run(events_limit: self.events_limit, &foreach_event_blk)
-    $driver.get(MAIN_URL)
-    get_events.map.with_index do |event, index|
-      next if index >= events_limit
-      parse_event_data(event, &foreach_event_blk)
-    end.compact
+    events = []
+    get_events.each do |event|
+      break if events.count >= events_limit
+      events.push(parse_event_data(event, &foreach_event_blk))
+    end
+    events
   end
 
   class << self
     private
 
     def get_events
-      sleep self.load_time
-      $driver.css(".category-MusicEvent")
+      doc = Nokogiri::HTML(URI.open(MAIN_URL, "User-Agent" => "Mozilla/5.0").read)
+      doc.css('script[type="application/ld+json"]').flat_map do |script|
+        Array.wrap(JSON.parse(script.text)).select { |data| data.is_a?(Hash) && EVENT_TYPES.include?(data["@type"]) }
+      rescue JSON::ParserError
+        []
+      end
     end
 
     def parse_event_data(event, &foreach_event_blk)
       {
-        date: parse_date(event),
-        img: parse_img(event),
-        title: event.css(".title")[0].text,
-        url: event.css(".event-details a")[0].attribute("href"),
+        date: DateTime.parse(event["startDate"]),
+        img: Array(event["image"]).first.to_s,
+        title: event["name"].to_s.sub(TITLE_SUFFIX, ""),
+        url: event["url"],
         details: ""
       }.
         tap { |data| Utils.print_event_preview(self, data) }.
         tap { |data| foreach_event_blk&.call(data) }
-    rescue => e
-      ENV["DEBUGGER"] == "true" ? binding.pry : raise
-    end
-
-    def parse_date(event)
-      DateTime.parse(event.css(".date")[0].text)
-    end
-
-    def parse_img(event)
-      event.css(".cropped-image")[0].attribute("style").scan(/url\(\"(.+)\"\)/)[0][0]
     end
   end
 end

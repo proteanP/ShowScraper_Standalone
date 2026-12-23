@@ -1,6 +1,9 @@
 class Crybaby
   MAIN_URL = "https://crybaby.live/events/"
 
+  # Venue closed (Dec 2026).
+  DISABLED = true
+
   cattr_accessor :events_limit, :load_time
   self.events_limit = 200
   self.load_time = 3

@@ -72,4 +72,30 @@ class ScraperTest < Minitest::Test
 
     assert_equal ["#{recent} new run", "no date"], Utils.send(:apply_log_retention, lines)
   end
+
+  def test_midway_parses_jambase_json_ld
+    events = with_feed("jambase_midway.html") { Midway.run }
+
+    assert_equal 2, events.size
+    first = events.first
+    assert_equal "JSTJR", first[:title]
+    assert_equal "https://www.jambase.com/show/jstjr-the-midway-20261231", first[:url]
+    assert_equal DateTime.new(2026, 12, 31, 22, 0, 0, "-08:00"), first[:date]
+    assert_match(/\Ahttps:/, first[:img])
+  end
+
+  def test_planetarium_reads_ticketleap_listings_for_the_venue
+    with_feed("ticketleap_ragtag.html") do
+      events = ThePlanetarium.send(:get_ticketleap_listings).map { |l| ThePlanetarium.send(:parse_ticketleap_listing, l) }
+
+      assert_equal 1, events.size
+      assert_equal "Songs For Moms, Try The Pie, WaterSyne, Grave Wax Museum", events.first[:title]
+      assert_equal "https://events.ticketleap.com/tickets/ragtagshows/songs-for-moms-try-the-pie-watersyne-grave-wax-museum", events.first[:url]
+      assert_equal DateTime.new(2027, 1, 31, 14, 0, 0, "-08:00"), events.first[:date]
+    end
+  end
+
+  def test_crybaby_is_disabled
+    assert Crybaby::DISABLED
+  end
 end

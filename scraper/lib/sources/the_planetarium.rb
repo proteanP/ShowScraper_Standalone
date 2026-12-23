@@ -1,9 +1,14 @@
 require 'nokogiri'
 require 'open-uri'
 require 'time'
+require 'json'
 
 class ThePlanetarium
   MAIN_URL = "https://ragtagshows.com/"
+  # Ragtag's own calendar is often empty; shows ticketed through Ticketleap
+  # are listed there as embedded JSON. Their venue_name picks out this venue.
+  TICKETLEAP_URL = "https://events.ticketleap.com/events/ragtagshows"
+  TICKETLEAP_VENUE = "The Planetarium"
   VENUE_PATTERN = /at\s+the\s+planetarium/i
   ADDRESS_PATTERN = /5327\s+Jacuzzi\s+St/i
   TIME_ZONE = "America/Los_Angeles"
@@ -13,12 +18,19 @@ class ThePlanetarium
 
   def self.run(events_limit: self.events_limit, &foreach_event_blk)
     doc = Nokogiri.parse(URI.open(MAIN_URL).read)
-    get_events(doc).each_with_object([]) do |event, events|
-      break events if events.count >= events_limit
+    events = get_events(doc).each_with_object([]) do |event, found|
+      break found if found.count >= events_limit
 
       result = parse_event_data(event, &foreach_event_blk)
-      events.push(result) if result
+      found.push(result) if result
     end
+
+    get_ticketleap_listings.each do |listing|
+      break if events.count >= events_limit
+
+      events.push(parse_ticketleap_listing(listing, &foreach_event_blk))
+    end
+    events
   end
 
   class << self
@@ -47,6 +59,27 @@ class ThePlanetarium
         tap { |data| foreach_event_blk&.call(data) }
     rescue => e
       ENV["DEBUGGER"] == "true" ? binding.pry : raise
+    end
+
+    def get_ticketleap_listings
+      line = URI.open(TICKETLEAP_URL, "User-Agent" => "Mozilla/5.0").read.lines.find { |l| l.include?('[{"type":"listing"') }
+      return [] unless line
+
+      JSON.parse(line.strip.chomp(",")).select do |listing|
+        listing["venue_name"] == TICKETLEAP_VENUE && Time.at(listing["server_event_start_ts"]) > Time.now
+      end
+    end
+
+    def parse_ticketleap_listing(listing, &foreach_event_blk)
+      {
+        url: "https://events.ticketleap.com/tickets/#{listing["listing_slug"]}",
+        img: absolute_url(listing["image"].to_s),
+        date: Time.find_zone(TIME_ZONE).at(listing["server_event_start_ts"]).to_datetime,
+        title: clean_text(listing["listing_title"]),
+        details: ""
+      }.
+        tap { |data| Utils.print_event_preview(self, data) }.
+        tap { |data| foreach_event_blk&.call(data) }
     end
 
     def planetarium_event?(description_text)

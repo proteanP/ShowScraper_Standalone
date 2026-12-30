@@ -38,13 +38,16 @@ class CoyoteCalendar
       doc = Nokogiri::HTML(post.content_encoded)
       # Each day has a banner image followed by that day's list. Calendar posts
       # are written chronologically, so the post title supplies the actual dates.
+      # A day's list can be preceded by an intro paragraph (e.g. a link to NYE parties).
       sections = doc.css("img.kg-image").filter_map do |image|
-        section = image.parent.next_element
-        [section, image["src"]] if section&.name == "ul"
-      end
+        section = [image.parent.next_element, image.parent.next_element&.next_element].find { |el| el&.name == "ul" }
+        [section, image["src"]] if section
+      end.take((end_date - start_date).to_i + 1)
 
-      sections.take((end_date - start_date).to_i + 1).each_with_index.filter_map do |(section, image), index|
-        date = start_date + index
+      # Days without picks are left out of the post (sparse holiday weeks), so the
+      # last section is always the final day of the range.
+      sections.each_with_index.map do |(section, image), index|
+        date = index == sections.size - 1 ? end_date : start_date + index
         [date, section, image]
       end
     end
